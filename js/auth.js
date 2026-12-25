@@ -8,6 +8,69 @@
     const GESTOR_PERMS_KEY = 'picaroweb_gestor_perms';
     const USER_PERMS_KEY = 'picaroweb_user_perms';
     const CUADRILLA_KEY = 'picaroweb_cuadrilla';
+    const ADMIN_TOKEN_KEY = 'picaroweb_admin_token';
+
+    // URL /exec de Google Apps Script (solo expone el endpoint público; la escritura requiere ADMIN_TOKEN)
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyq3UN0vOc79suWFJ05yRRhy6Us02XFUKe0wuIKk05GDjCQ00p_qD73qUCZedNGnYwN/exec';
+
+    function getAdminToken() {
+        try { return sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch { return ''; }
+    }
+
+    function setAdminToken(token) {
+        try {
+            if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
+            else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        } catch { }
+    }
+
+    function ensureAdminToken() {
+        let token = getAdminToken();
+        if (!token) {
+            token = window.prompt('Introduce la clave de administrador (ADMIN_TOKEN) para guardar cambios en Google Sheets:') || '';
+            token = token.trim();
+            if (token) setAdminToken(token);
+        }
+        return token;
+    }
+
+    async function apiRequest(payload) {
+        if (!API_URL) return null;
+        try {
+            let body = null;
+            if (payload) {
+                const isWrite = payload.action && payload.action !== 'list';
+                const token = isWrite ? ensureAdminToken() : '';
+                if (isWrite && !token) return null;
+                body = isWrite ? Object.assign({}, payload, { token }) : payload;
+            }
+            const opts = body
+                ? {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify(body)
+                }
+                : { method: 'GET' };
+            const res = await fetch(API_URL, opts);
+            const data = await res.json();
+            if (data && data.unauthorized) {
+                setAdminToken('');
+                alert('Clave de administrador incorrecta. No se guardaron los cambios en la nube.');
+                return null;
+            }
+            if (data && data.ok && Array.isArray(data.users)) {
+                saveUsers(data.users);
+                return data.users;
+            }
+            return null;
+        } catch {
+            return null;
+        }
+    }
+
+    function syncUsersFromAPI() {
+        return apiRequest(null);
+    }
 
     const ROLES = {
         administrador: { label: 'Administrador', color: '#ff9f0a' },
@@ -574,6 +637,13 @@
     function openUsersModal() {
         if (!canManageUsers()) return;
         renderUsersModal();
+        if (API_URL) {
+            syncUsersFromAPI().then(users => {
+                if (users && document.getElementById('add-user-form')) {
+                    renderUsersModal();
+                }
+            });
+        }
     }
 
     function renderUsersModal() {
@@ -631,6 +701,7 @@
                 list[idx].role = sel.value;
                 saveUsers(list);
                 renderUsersModal();
+                apiRequest({ action: 'update', id: list[idx].id, role: sel.value });
             });
         });
 
@@ -648,9 +719,11 @@
                 const idx = Number(btn.getAttribute('data-del-index'));
                 if (!list[idx]) return;
                 if (list.filter(u => u.role === 'administrador').length <= 1 && list[idx].role === 'administrador') return;
+                const deletedId = list[idx].id;
                 list.splice(idx, 1);
                 saveUsers(list);
                 renderUsersModal();
+                apiRequest({ action: 'delete', id: deletedId });
             });
         });
 
@@ -660,9 +733,11 @@
             const role = document.getElementById('add-user-role').value;
             if (!name) return;
             const list = getUsers();
-            list.push({ id: 'u-' + Date.now(), name, role });
+            const newUser = { id: 'u-' + Date.now(), name, role };
+            list.push(newUser);
             saveUsers(list);
             renderUsersModal();
+            apiRequest({ action: 'add', user: newUser });
         });
     }
 
@@ -817,8 +892,11 @@
     window.PicaroAuth = {
         ROLES,
         SECTIONS,
+        API_URL,
+        apiRequest,
         getUsers,
         saveUsers,
+        syncUsersFromAPI,
         getSession,
         setSession,
         logout,

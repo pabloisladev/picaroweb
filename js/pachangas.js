@@ -84,8 +84,20 @@
         }
         data.players.forEach(ensureTeamStats);
 
-        // Mezclar pachangas registradas en la web
-        const saved = readSaved();
+        // Mezclar pachangas registradas en la web (Google Sheets o caché local)
+        let saved = readSaved();
+        if (window.PicaroAuth && PicaroAuth.API_URL) {
+            try {
+                const res = await fetch(PicaroAuth.API_URL + '?action=pachangas_list');
+                const json = await res.json();
+                if (json && json.ok && Array.isArray(json.pachangas)) {
+                    saved = json.pachangas;
+                    writeSaved(saved);
+                }
+            } catch {
+                // Fallback a caché local
+            }
+        }
         saved.forEach(sp => {
             data.matches.push({
                 id: sp.id, date: sp.date, teamA: sp.teamA, teamB: sp.teamB,
@@ -661,8 +673,7 @@
             scorersMap[key] = scorersMap[key] || { name: ev.name, team: ev.team === 'A' ? TEAM_A : TEAM_B, goals: 0 };
             scorersMap[key].goals += 1;
         });
-        const saved = readSaved();
-        saved.push({
+        const entry = {
             id: 'p-' + Date.now(),
             date: todayISO(),
             teamA: TEAM_A,
@@ -672,8 +683,13 @@
             playersA: reg.teamA.map(p => p.name),
             playersB: reg.teamB.map(p => p.name),
             scorers: Object.values(scorersMap)
-        });
+        };
+        const saved = readSaved();
+        saved.push(entry);
         writeSaved(saved);
+        if (window.PicaroAuth && typeof PicaroAuth.apiRequest === 'function') {
+            PicaroAuth.apiRequest({ action: 'pachanga_add', pachanga: entry });
+        }
         closeRegisterPanel();
         renderAll();
     }
