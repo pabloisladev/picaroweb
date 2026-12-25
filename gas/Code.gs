@@ -1,15 +1,16 @@
 // ============================================================
 // Google Apps Script API (Backend) para Picaroweb
-// Hojas: "Usuarios" y "Pachangas"
+// Hojas: "Usuarios", "Solicitudes" y "Pachangas"
 // ============================================================
-// Configuración de seguridad (Propiedades del script):
-// En el editor de GAS: Configuración del proyecto -> Propiedades del script
+// Configuración en GAS: Configuración del proyecto -> Propiedades del script
 //   1. SPREADSHEET_ID  -> el ID de tu Google Sheets
-//   2. ADMIN_TOKEN     -> tu clave secreta de administrador
 // ============================================================
 
 const SHEET_NAME = 'Usuarios';
 const HEADERS = ['id', 'name', 'role', 'passwordHash'];
+
+const REQUESTS_SHEET_NAME = 'Solicitudes';
+const REQUESTS_HEADERS = ['id', 'name', 'passwordHash', 'date'];
 
 const PACHANGAS_SHEET_NAME = 'Pachangas';
 const PACHANGAS_HEADERS = ['id', 'date', 'teamA', 'teamB', 'goalsA', 'goalsB', 'playersA', 'playersB', 'scorers'];
@@ -54,9 +55,7 @@ function hashPassword_(plain) {
 function getSheet_() {
   const ss = getSpreadsheet_();
   let sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
-  }
+  if (!sheet) sheet = ss.insertSheet(SHEET_NAME);
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(HEADERS);
     DEFAULT_USERS.forEach(function (u) {
@@ -68,12 +67,20 @@ function getSheet_() {
   return sheet;
 }
 
+function getRequestsSheet_() {
+  const ss = getSpreadsheet_();
+  let sheet = ss.getSheetByName(REQUESTS_SHEET_NAME);
+  if (!sheet) sheet = ss.insertSheet(REQUESTS_SHEET_NAME);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(REQUESTS_HEADERS);
+  }
+  return sheet;
+}
+
 function getPachangasSheet_() {
   const ss = getSpreadsheet_();
   let sheet = ss.getSheetByName(PACHANGAS_SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(PACHANGAS_SHEET_NAME);
-  }
+  if (!sheet) sheet = ss.insertSheet(PACHANGAS_SHEET_NAME);
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(PACHANGAS_HEADERS);
   }
@@ -94,15 +101,6 @@ function normalizeRole_(role) {
   return ALLOWED_ROLES.indexOf(r) !== -1 ? r : 'usuario_externo';
 }
 
-function verifyAdminToken_(provided) {
-  var expected = getProp_('ADMIN_TOKEN');
-  if (!expected) {
-    throw new Error('Falta configurar ADMIN_TOKEN en las Propiedades del script.');
-  }
-  return String(provided || '') === expected;
-}
-
-// Lee usuarios SIN exponer passwordHash hacia el frontend
 function readUsers_(sheet, includeHash) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
@@ -139,6 +137,37 @@ function writeAllUsers_(sheet, users) {
   sheet.getRange(2, 1, rows.length, 4).setValues(rows);
 }
 
+function readRequests_(sheet, includeHash) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+  const values = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  const list = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    if (!row[0] && !row[1]) continue;
+    var item = {
+      id: String(row[0]),
+      name: String(row[1]),
+      date: String(row[3] || '')
+    };
+    if (includeHash) item.passwordHash = String(row[2] || '');
+    list.push(item);
+  }
+  return list;
+}
+
+function writeAllRequests_(sheet, list) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, 4).clearContent();
+  }
+  if (list.length === 0) return;
+  const rows = list.map(function (r) {
+    return [r.id, r.name, r.passwordHash || '', r.date || ''];
+  });
+  sheet.getRange(2, 1, rows.length, 4).setValues(rows);
+}
+
 function readPachangas_(sheet) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
@@ -150,12 +179,8 @@ function readPachangas_(sheet) {
     var playersA = [];
     var playersB = [];
     var scorers = [];
-    try {
-      playersA = row[6] ? String(row[6]).split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
-    } catch (e) {}
-    try {
-      playersB = row[7] ? String(row[7]).split(',').map(function (s) { return s.trim(); }).filter(Boolean) : [];
-    } catch (e) {}
+    try { playersA = row[6] ? String(row[6]).split(',').map(function (s) { return s.trim(); }).filter(Boolean) : []; } catch (e) {}
+    try { playersB = row[7] ? String(row[7]).split(',').map(function (s) { return s.trim(); }).filter(Boolean) : []; } catch (e) {}
     try {
       scorers = row[8] ? JSON.parse(String(row[8])) : [];
       if (!Array.isArray(scorers)) scorers = [];
@@ -181,12 +206,15 @@ function jsonResponse_(payload) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-// ---------- GET: Lectura pública ----------
+// ---------- GET ----------
 function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : 'list';
     if (action === 'pachangas_list') {
       return jsonResponse_({ ok: true, pachangas: readPachangas_(getPachangasSheet_()) });
+    }
+    if (action === 'requests_list') {
+      return jsonResponse_({ ok: true, requests: readRequests_(getRequestsSheet_(), false) });
     }
     return jsonResponse_({ ok: true, users: readUsers_(getSheet_(), false) });
   } catch (err) {
@@ -209,29 +237,38 @@ function doPost(e) {
     if (action === 'pachangas_list') {
       return jsonResponse_({ ok: true, pachangas: readPachangas_(getPachangasSheet_()) });
     }
+    if (action === 'requests_list') {
+      return jsonResponse_({ ok: true, requests: readRequests_(getRequestsSheet_(), false) });
+    }
 
-    // --- Registro público (no requiere ADMIN_TOKEN) ---
+    // --- Registro: guarda la solicitud pendiente para el administrador ---
     if (action === 'register') {
       const sheet = getSheet_();
+      const reqSheet = getRequestsSheet_();
       const name = sanitizeCell_(data.name || '', 30);
       const password = String(data.password || '');
       if (!name || password.length < 4) {
         return jsonResponse_({ ok: false, error: 'Nombre obligatorio y contraseña de al menos 4 caracteres.' });
       }
-      const existing = readUsers_(sheet, true);
-      var dup = existing.some(function (u) {
-        return u.name.toLowerCase() === name.toLowerCase();
-      });
-      if (dup) {
+      const existingUsers = readUsers_(sheet, true);
+      if (existingUsers.some(function (u) { return u.name.toLowerCase() === name.toLowerCase(); })) {
         return jsonResponse_({ ok: false, error: 'Ese nombre de usuario ya está registrado.' });
       }
-      const id = 'u-' + Date.now();
-      const role = 'usuario_externo';
-      sheet.appendRow([id, name, role, hashPassword_(password)]);
-      return jsonResponse_({ ok: true, user: { id: id, name: name, role: role } });
+      const existingReqs = readRequests_(reqSheet, true);
+      if (existingReqs.some(function (r) { return r.name.toLowerCase() === name.toLowerCase(); })) {
+        return jsonResponse_({ ok: false, error: 'Ya hay una solicitud pendiente con ese nombre.' });
+      }
+      const id = 'req-' + Date.now();
+      const dateStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone() || 'Europe/Madrid', 'yyyy-MM-dd HH:mm');
+      reqSheet.appendRow([id, name, hashPassword_(password), dateStr]);
+      return jsonResponse_({
+        ok: true,
+        pending: true,
+        message: 'Solicitud enviada al administrador. Podrás iniciar sesión cuando la acepte.'
+      });
     }
 
-    // --- Login público (no requiere ADMIN_TOKEN) ---
+    // --- Login ---
     if (action === 'login') {
       const sheet = getSheet_();
       const name = String(data.name || '').trim();
@@ -249,9 +286,35 @@ function doPost(e) {
       return jsonResponse_({ ok: true, user: { id: match.id, name: match.name, role: match.role } });
     }
 
-    // Todas las demás acciones de escritura requieren ADMIN_TOKEN
-    if (!verifyAdminToken_(data.token)) {
-      return jsonResponse_({ ok: false, unauthorized: true, error: 'No autorizado' });
+    // --- Aceptar solicitud pendiente ---
+    if (action === 'request_approve') {
+      const reqSheet = getRequestsSheet_();
+      const uSheet = getSheet_();
+      const targetId = String(data.id || '');
+      const role = normalizeRole_(data.role || 'usuario_externo');
+      const reqs = readRequests_(reqSheet, true);
+      const target = reqs.filter(function (r) { return r.id === targetId; })[0];
+      if (!target) {
+        return jsonResponse_({ ok: false, error: 'Solicitud no encontrada.' });
+      }
+      const newUserId = 'u-' + Date.now();
+      uSheet.appendRow([newUserId, target.name, role, target.passwordHash || '']);
+      const nextReqs = reqs.filter(function (r) { return r.id !== targetId; });
+      writeAllRequests_(reqSheet, nextReqs);
+      return jsonResponse_({
+        ok: true,
+        requests: readRequests_(reqSheet, false),
+        users: readUsers_(uSheet, false)
+      });
+    }
+
+    // --- Rechazar solicitud pendiente ---
+    if (action === 'request_reject') {
+      const reqSheet = getRequestsSheet_();
+      const targetId = String(data.id || '');
+      const reqs = readRequests_(reqSheet, true).filter(function (r) { return r.id !== targetId; });
+      writeAllRequests_(reqSheet, reqs);
+      return jsonResponse_({ ok: true, requests: readRequests_(reqSheet, false) });
     }
 
     // --- Acciones de Pachangas ---
@@ -366,6 +429,7 @@ function doPost(e) {
 
 function inicializarHojas() {
   const uSheet = getSheet_();
+  const rSheet = getRequestsSheet_();
   const pSheet = getPachangasSheet_();
-  Logger.log('Hojas listas. Usuarios: ' + readUsers_(uSheet, false).length + ' | Pachangas: ' + readPachangas_(pSheet).length);
+  Logger.log('Hojas listas. Usuarios: ' + readUsers_(uSheet, false).length + ' | Solicitudes: ' + readRequests_(rSheet, false).length + ' | Pachangas: ' + readPachangas_(pSheet).length);
 }
