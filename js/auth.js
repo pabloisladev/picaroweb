@@ -9,61 +9,27 @@
     const USER_PERMS_KEY = 'picaroweb_user_perms';
     const PAGE_PERMS_KEY = 'picaroweb_page_perms';
     const CUADRILLA_KEY = 'picaroweb_cuadrilla';
-    const ADMIN_TOKEN_KEY = 'picaroweb_admin_token';
 
-    // URL /exec de Google Apps Script (solo expone el endpoint público; la escritura requiere ADMIN_TOKEN)
+    // URL /exec de Google Apps Script
     const API_URL = 'https://script.google.com/macros/s/AKfycbyq3UN0vOc79suWFJ05yRRhy6Us02XFUKe0wuIKk05GDjCQ00p_qD73qUCZedNGnYwN/exec';
-
-    function getAdminToken() {
-        try { return sessionStorage.getItem(ADMIN_TOKEN_KEY) || ''; } catch { return ''; }
-    }
-
-    function setAdminToken(token) {
-        try {
-            if (token) sessionStorage.setItem(ADMIN_TOKEN_KEY, token);
-            else sessionStorage.removeItem(ADMIN_TOKEN_KEY);
-        } catch { }
-    }
-
-    function ensureAdminToken() {
-        let token = getAdminToken();
-        if (!token) {
-            token = window.prompt('Introduce la clave de administrador (ADMIN_TOKEN) para guardar cambios en Google Sheets:') || '';
-            token = token.trim();
-            if (token) setAdminToken(token);
-        }
-        return token;
-    }
 
     async function apiRequest(payload) {
         if (!API_URL) return null;
         try {
-            let body = null;
-            if (payload) {
-                const isWrite = payload.action && payload.action !== 'list';
-                const token = isWrite ? ensureAdminToken() : '';
-                if (isWrite && !token) return null;
-                body = isWrite ? Object.assign({}, payload, { token }) : payload;
-            }
-            const opts = body
+            const opts = payload
                 ? {
                     method: 'POST',
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify(body)
+                    body: JSON.stringify(payload)
                 }
                 : { method: 'GET' };
             const res = await fetch(API_URL, opts);
             const data = await res.json();
-            if (data && data.unauthorized) {
-                setAdminToken('');
-                alert('Clave de administrador incorrecta. No se guardaron los cambios en la nube.');
-                return null;
-            }
             if (data && data.ok && Array.isArray(data.users)) {
                 saveUsers(data.users);
                 return data.users;
             }
-            return null;
+            return data || null;
         } catch {
             return null;
         }
@@ -71,6 +37,17 @@
 
     function syncUsersFromAPI() {
         return apiRequest(null);
+    }
+
+    async function fetchPendingRequests() {
+        if (!API_URL) return [];
+        try {
+            const res = await fetch(API_URL + '?action=requests_list');
+            const data = await res.json();
+            return (data && data.ok && Array.isArray(data.requests)) ? data.requests : [];
+        } catch {
+            return [];
+        }
     }
 
     const ROLES = {
@@ -521,27 +498,7 @@
         renderPanel(panel);
         bindArea(area, panel);
 
-        // Cuadrilla también en el menú móvil
-        if (mobileMenu) {
-            const row = document.createElement('div');
-            row.className = 'nav-mobile-user';
-            row.innerHTML = `
-                <label class="cuadrilla-toggle-row">
-                    <span>Modo Cuadrilla</span>
-                    <input type="checkbox" class="cuadrilla-check">
-                </label>
-            `;
-            mobileMenu.appendChild(row);
-            row.querySelector('.cuadrilla-check').addEventListener('change', (e) => {
-                if (!canToggleCuadrilla()) {
-                    e.target.checked = !e.target.checked;
-                    return;
-                }
-                setCuadrilla(e.target.checked);
-            });
-            syncCuadrillaUI();
-        }
-
+        // Renderizar botón de perfil y panel
         applyPermissionsToDOM();
         enforcePageAccess(activePage);
     }
@@ -579,11 +536,9 @@
                 </div>
                 <div class="profile-menu">
                     <button type="button" data-action="account">⚙️ Configuración de cuenta</button>
+                    ${isAdmin ? '<button type="button" data-action="requests">📨 Solicitudes</button>' : ''}
                     ${isAdmin ? '<button type="button" data-action="users">👥 Gestionar usuarios</button>' : ''}
                     ${isAdmin ? '<button type="button" data-action="perms">🔐 Permisos de usuario</button>' : ''}
-                    <button type="button" data-action="cuadrilla" class="profile-cuadrilla-item">
-                        📣 Modo Cuadrilla <span class="profile-cuadrilla-state">${getCuadrilla() ? 'ON' : 'OFF'}</span>
-                    </button>
                 </div>
                 <div class="profile-foot">
                     <button type="button" class="profile-logout" data-action="logout">Cerrar sesión</button>
@@ -618,6 +573,7 @@
             if (!btn) return;
             const action = btn.getAttribute('data-action');
             if (action === 'account') { panel.classList.remove('open'); openAccountModal(); }
+            else if (action === 'requests') { panel.classList.remove('open'); openRequestsModal(); }
             else if (action === 'users') { panel.classList.remove('open'); openUsersModal(); }
             else if (action === 'perms') { panel.classList.remove('open'); openPermsModal(); }
             else if (action === 'cuadrilla') {
@@ -694,6 +650,65 @@
         return Object.keys(ROLES).map(r =>
             `<option value="${r}" ${r === selected ? 'selected' : ''}>${ROLES[r].label}</option>`
         ).join('');
+    }
+
+    async function openRequestsModal() {
+        if (!canManageUsers()) return;
+        openModal('Solicitudes de registro', `<p class="auth-hint">Cargando solicitudes pendientes...</p>`, true);
+        const list = await fetchPendingRequests();
+        renderRequestsModal(list);
+    }
+
+    function renderRequestsModal(list) {
+        if (!list.length) {
+            openModal('Solicitudes de registro', `<p class="auth-hint">No hay solicitudes pendientes en este momento.</p>`, true);
+            return;
+        }
+        const rows = list.map(r => `
+            <tr>
+                <td><strong>${esc(r.name)}</strong><br><span class="auth-hint">${esc(r.date || '')}</span></td>
+                <td>
+                    <select class="req-role-select" data-req-id="${esc(r.id)}">
+                        ${roleOptions('usuario_externo')}
+                    </select>
+                </td>
+                <td class="user-actions-cell">
+                    <button type="button" class="btn-primary req-approve-btn" data-req-approve="${esc(r.id)}">Aceptar</button>
+                    <button type="button" class="user-del-btn req-reject-btn" data-req-reject="${esc(r.id)}">Rechazar</button>
+                </td>
+            </tr>
+        `).join('');
+
+        openModal('Solicitudes de registro', `
+            <div class="user-table-wrap">
+                <table class="user-table">
+                    <thead><tr><th>Usuario</th><th>Rol asignado</th><th></th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+        `, true);
+
+        const modal = document.getElementById('auth-modal');
+        modal.querySelectorAll('.req-approve-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-req-approve');
+                const sel = modal.querySelector(`.req-role-select[data-req-id="${id}"]`);
+                const role = sel ? sel.value : 'usuario_externo';
+                btn.disabled = true;
+                await apiRequest({ action: 'request_approve', id, role });
+                const updated = await fetchPendingRequests();
+                renderRequestsModal(updated);
+            });
+        });
+        modal.querySelectorAll('.req-reject-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-req-reject');
+                btn.disabled = true;
+                await apiRequest({ action: 'request_reject', id });
+                const updated = await fetchPendingRequests();
+                renderRequestsModal(updated);
+            });
+        });
     }
 
     function openUsersModal() {

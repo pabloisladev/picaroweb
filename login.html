@@ -126,7 +126,17 @@
                         body: JSON.stringify({ action: mode, name, password })
                     });
                     const data = await res.json();
+                    if (mode === 'register' && data && data.ok && data.pending) {
+                        errorBox.style.background = 'rgba(48, 209, 88, 0.15)';
+                        errorBox.style.color = '#30d158';
+                        errorBox.textContent = data.message || 'Solicitud enviada al administrador. Podrás iniciar sesión cuando la acepte.';
+                        errorBox.style.display = 'block';
+                        form.reset();
+                        return;
+                    }
                     if (!data || !data.ok || !data.user) {
+                        errorBox.style.background = '';
+                        errorBox.style.color = '';
                         errorBox.textContent = (data && data.error) ? data.error : 'No se pudo completar la operación.';
                         errorBox.style.display = 'block';
                         return;
