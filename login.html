@@ -4,11 +4,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Acceso a PICAROWEB — Elige tu rol.">
+    <meta name="description" content="Acceso a PICAROWEB — Iniciar sesión o registrarse.">
     <meta name="theme-color" content="#000000">
     <title>Iniciar sesión — PICAROWEB</title>
     <link rel="stylesheet" href="css/global.css?v=9">
-    <link rel="stylesheet" href="css/auth.css?v=4">
+    <link rel="stylesheet" href="css/auth.css?v=5">
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
 </head>
@@ -26,70 +26,25 @@
     <main class="login-page">
         <div class="login-card">
             <div class="login-brand"><span>💰</span> PICAROWEB</div>
-            <h1>Iniciar sesión</h1>
-            <p class="login-subtitle">Elige con qué rol quieres entrar. De momento el acceso es ficticio.</p>
+            <h1 id="login-title">Iniciar sesión</h1>
+            <p class="login-subtitle" id="login-subtitle">Accede con tu cuenta o regístrate para entrar.</p>
 
-            <form id="login-form" class="login-form">
-                <div class="role-grid" role="radiogroup" aria-label="Rol">
-                    <label class="role-option">
-                        <input type="radio" name="role" value="administrador" checked>
-                        <span class="role-icon" style="background:#ff9f0a">🛡️</span>
-                        <span class="role-text">
-                            <strong>Administrador</strong>
-                            <span>Accede y modifica todo. Gestiona usuarios y permisos.</span>
-                        </span>
-                    </label>
-                    <label class="role-option">
-                        <input type="radio" name="role" value="gestor_cuadrilla">
-                        <span class="role-icon" style="background:#bf5af2">🧑‍💼</span>
-                        <span class="role-text">
-                            <strong>Gestor Cuadrilla</strong>
-                            <span>Ve y gestiona lo que determina el Administrador. Puede activar Cuadrilla.</span>
-                        </span>
-                    </label>
-                    <label class="role-option">
-                        <input type="radio" name="role" value="gestor_externo">
-                        <span class="role-icon" style="background:#da8fff">💼</span>
-                        <span class="role-text">
-                            <strong>Gestor Externo</strong>
-                            <span>Ve y gestiona lo que determina el Administrador.</span>
-                        </span>
-                    </label>
-                    <label class="role-option">
-                        <input type="radio" name="role" value="usuario_cuadrilla">
-                        <span class="role-icon" style="background:#2997ff">👤</span>
-                        <span class="role-text">
-                            <strong>Usuario Cuadrilla</strong>
-                            <span>Ve e interactúa en lo permitido, sin modificar.</span>
-                        </span>
-                    </label>
-                    <label class="role-option">
-                        <input type="radio" name="role" value="usuario_externo">
-                        <span class="role-icon" style="background:#5ac8fa">🙂</span>
-                        <span class="role-text">
-                            <strong>Usuario Externo</strong>
-                            <span>Ve e interactúa en lo permitido, sin modificar.</span>
-                        </span>
-                    </label>
-                    <label class="role-option">
-                        <input type="radio" name="role" value="invitado">
-                        <span class="role-icon" style="background:#8e8e93">👋</span>
-                        <span class="role-text">
-                            <strong>Invitado</strong>
-                            <span>Solo ve lo que permite el Administrador. No modifica nada.</span>
-                        </span>
-                    </label>
-                </div>
+            <div class="login-tabs" role="tablist">
+                <button type="button" class="login-tab active" data-tab="login" role="tab" aria-selected="true">Iniciar sesión</button>
+                <button type="button" class="login-tab" data-tab="register" role="tab" aria-selected="false">Registrarse</button>
+            </div>
 
-                <label>Nombre visible
-                    <input type="text" id="login-name" placeholder="Tu nombre en la web" maxlength="30">
+            <form id="auth-form" class="login-form">
+                <label>Usuario
+                    <input type="text" id="auth-name" placeholder="Tu nombre de usuario" maxlength="30" required autocomplete="username">
                 </label>
 
-                <label>Contraseña (ficticia)
-                    <input type="password" id="login-pass" placeholder="Cualquier valor sirve" value="1234">
+                <label>Contraseña
+                    <input type="password" id="auth-pass" placeholder="Mínimo 4 caracteres" minlength="4" required autocomplete="current-password">
                 </label>
 
-                <button type="submit" class="login-btn">Entrar</button>
+                <button type="submit" class="login-btn" id="auth-submit">Entrar</button>
+                <div id="auth-error" class="login-error" style="display:none;"></div>
             </form>
 
             <div id="login-current" class="login-note" style="display:none;"></div>
@@ -97,36 +52,101 @@
             <div class="login-footer-links">
                 <a href="index.html">← Volver al inicio</a>
             </div>
-
-            <p class="login-note">Login de prueba: no se comprueba ninguna contraseña real. Más adelante se conectará con usuarios de verdad.</p>
         </div>
     </main>
 
-    <script src="js/auth.js?v=4"></script>
+    <script src="js/auth.js?v=5"></script>
     <script>
-        const form = document.getElementById('login-form');
-        const current = document.getElementById('login-current');
-        const existing = PicaroAuth.getSession();
+        (function () {
+            const tabs = document.querySelectorAll('.login-tab');
+            const title = document.getElementById('login-title');
+            const subtitle = document.getElementById('login-subtitle');
+            const submitBtn = document.getElementById('auth-submit');
+            const passInput = document.getElementById('auth-pass');
+            const form = document.getElementById('auth-form');
+            const errorBox = document.getElementById('auth-error');
+            const current = document.getElementById('login-current');
 
-        if (existing && PicaroAuth.ROLES[existing.role]) {
-            current.style.display = 'block';
-            current.innerHTML = 'Sesión actual: <strong>' + existing.name + '</strong> (' +
-                PicaroAuth.ROLES[existing.role].label + '). Puedes cambiar de rol o <a href="#" id="login-logout" style="color:var(--accent);">cerrar sesión</a>.';
-            document.getElementById('login-logout').addEventListener('click', (e) => {
-                e.preventDefault();
-                PicaroAuth.logout();
-                window.location.reload();
+            let mode = 'login';
+
+            const existing = PicaroAuth.getSession();
+            if (existing && PicaroAuth.ROLES[existing.role]) {
+                current.style.display = 'block';
+                current.innerHTML = 'Sesión iniciada en este dispositivo como <strong>' + existing.name + '</strong> (' +
+                    PicaroAuth.ROLES[existing.role].label + '). <a href="#" id="login-logout" style="color:var(--accent);">Cerrar sesión</a>.';
+                document.getElementById('login-logout').addEventListener('click', (e) => {
+                    e.preventDefault();
+                    PicaroAuth.logout();
+                    window.location.reload();
+                });
+            }
+
+            function setMode(next) {
+                mode = next;
+                errorBox.style.display = 'none';
+                tabs.forEach(t => {
+                    const active = t.getAttribute('data-tab') === mode;
+                    t.classList.toggle('active', active);
+                    t.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                if (mode === 'login') {
+                    title.textContent = 'Iniciar sesión';
+                    subtitle.textContent = 'Introduce tu usuario y contraseña para entrar.';
+                    submitBtn.textContent = 'Entrar';
+                    passInput.setAttribute('autocomplete', 'current-password');
+                } else {
+                    title.textContent = 'Registrarse';
+                    subtitle.textContent = 'Crea tu cuenta. Se guardará en la base de datos.';
+                    submitBtn.textContent = 'Crear cuenta';
+                    passInput.setAttribute('autocomplete', 'new-password');
+                }
+            }
+
+            tabs.forEach(t => {
+                t.addEventListener('click', () => setMode(t.getAttribute('data-tab')));
             });
-        }
 
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const role = form.querySelector('input[name="role"]:checked').value;
-            const label = PicaroAuth.ROLES[role].label;
-            const name = document.getElementById('login-name').value.trim() || label;
-            PicaroAuth.setSession({ name: name, role: role });
-            window.location.href = 'index.html';
-        });
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                errorBox.style.display = 'none';
+                const name = document.getElementById('auth-name').value.trim();
+                const password = passInput.value;
+                if (!name || password.length < 4) {
+                    errorBox.textContent = 'Introduce un usuario válido y una contraseña de al menos 4 caracteres.';
+                    errorBox.style.display = 'block';
+                    return;
+                }
+                submitBtn.disabled = true;
+                const prevText = submitBtn.textContent;
+                submitBtn.textContent = mode === 'login' ? 'Comprobando...' : 'Registrando...';
+                try {
+                    const res = await fetch(PicaroAuth.API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ action: mode, name, password })
+                    });
+                    const data = await res.json();
+                    if (!data || !data.ok || !data.user) {
+                        errorBox.textContent = (data && data.error) ? data.error : 'No se pudo completar la operación.';
+                        errorBox.style.display = 'block';
+                        return;
+                    }
+                    // Guardar sesión persistente en este dispositivo
+                    PicaroAuth.setSession({
+                        userId: data.user.id,
+                        name: data.user.name,
+                        role: data.user.role
+                    });
+                    window.location.href = 'index.html';
+                } catch {
+                    errorBox.textContent = 'Error de conexión con el servidor.';
+                    errorBox.style.display = 'block';
+                } finally {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = prevText;
+                }
+            });
+        })();
     </script>
 </body>
 

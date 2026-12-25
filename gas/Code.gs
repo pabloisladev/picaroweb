@@ -9,7 +9,7 @@
 // ============================================================
 
 const SHEET_NAME = 'Usuarios';
-const HEADERS = ['id', 'name', 'role'];
+const HEADERS = ['id', 'name', 'role', 'passwordHash'];
 
 const PACHANGAS_SHEET_NAME = 'Pachangas';
 const PACHANGAS_HEADERS = ['id', 'date', 'teamA', 'teamB', 'goalsA', 'goalsB', 'playersA', 'playersB', 'scorers'];
@@ -24,12 +24,7 @@ const ALLOWED_ROLES = [
 ];
 
 const DEFAULT_USERS = [
-  { id: 'u-admin', name: 'Administrador', role: 'administrador' },
-  { id: 'u-gestor-cuadrilla', name: 'Gestor Cuadrilla', role: 'gestor_cuadrilla' },
-  { id: 'u-gestor-externo', name: 'Gestor Externo', role: 'gestor_externo' },
-  { id: 'u-user-cuadrilla', name: 'Usuario Cuadrilla', role: 'usuario_cuadrilla' },
-  { id: 'u-user-externo', name: 'Usuario Externo', role: 'usuario_externo' },
-  { id: 'u-invitado', name: 'Invitado', role: 'invitado' }
+  { id: 'u-admin', name: 'Administrador', role: 'administrador', passwordHash: '' }
 ];
 
 function getProp_(key) {
@@ -44,6 +39,18 @@ function getSpreadsheet_() {
   return SpreadsheetApp.openById(spreadsheetId);
 }
 
+function hashPassword_(plain) {
+  var raw = String(plain || '');
+  if (!raw) return '';
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
+  var out = '';
+  for (var i = 0; i < digest.length; i++) {
+    var b = (digest[i] + 256) % 256;
+    out += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return out;
+}
+
 function getSheet_() {
   const ss = getSpreadsheet_();
   let sheet = ss.getSheetByName(SHEET_NAME);
@@ -53,8 +60,10 @@ function getSheet_() {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(HEADERS);
     DEFAULT_USERS.forEach(function (u) {
-      sheet.appendRow([u.id, u.name, u.role]);
+      sheet.appendRow([u.id, u.name, u.role, u.passwordHash]);
     });
+  } else if (sheet.getLastColumn() < 4) {
+    sheet.getRange(1, 4).setValue('passwordHash');
   }
   return sheet;
 }
@@ -71,7 +80,6 @@ function getPachangasSheet_() {
   return sheet;
 }
 
-// Evita inyección de fórmulas en Google Sheets (=, +, -, @)
 function sanitizeCell_(value, maxLen) {
   var s = String(value == null ? '' : value).trim();
   if (maxLen && s.length > maxLen) s = s.substring(0, maxLen);
@@ -94,19 +102,22 @@ function verifyAdminToken_(provided) {
   return String(provided || '') === expected;
 }
 
-function readUsers_(sheet) {
+// Lee usuarios SIN exponer passwordHash hacia el frontend
+function readUsers_(sheet, includeHash) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
-  const values = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+  const values = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
   const users = [];
   for (var i = 0; i < values.length; i++) {
     var row = values[i];
     if (!row[0] && !row[1]) continue;
-    users.push({
+    var u = {
       id: String(row[0]),
       name: String(row[1]),
       role: normalizeRole_(row[2])
-    });
+    };
+    if (includeHash) u.passwordHash = String(row[3] || '');
+    users.push(u);
   }
   return users;
 }
@@ -114,17 +125,18 @@ function readUsers_(sheet) {
 function writeAllUsers_(sheet, users) {
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
-    sheet.getRange(2, 1, lastRow - 1, 3).clearContent();
+    sheet.getRange(2, 1, lastRow - 1, 4).clearContent();
   }
   if (users.length === 0) return;
   const rows = users.map(function (u) {
     return [
       sanitizeCell_(u.id || ('u-' + Date.now()), 64),
       sanitizeCell_(u.name || '', 30),
-      normalizeRole_(u.role)
+      normalizeRole_(u.role),
+      String(u.passwordHash || '')
     ];
   });
-  sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+  sheet.getRange(2, 1, rows.length, 4).setValues(rows);
 }
 
 function readPachangas_(sheet) {
@@ -174,17 +186,15 @@ function doGet(e) {
   try {
     const action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : 'list';
     if (action === 'pachangas_list') {
-      const pSheet = getPachangasSheet_();
-      return jsonResponse_({ ok: true, pachangas: readPachangas_(pSheet) });
+      return jsonResponse_({ ok: true, pachangas: readPachangas_(getPachangasSheet_()) });
     }
-    const sheet = getSheet_();
-    return jsonResponse_({ ok: true, users: readUsers_(sheet) });
+    return jsonResponse_({ ok: true, users: readUsers_(getSheet_(), false) });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err.message || err) });
   }
 }
 
-// ---------- POST: Escritura protegida con ADMIN_TOKEN ----------
+// ---------- POST ----------
 function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -194,13 +204,52 @@ function doPost(e) {
     const action = data.action || 'list';
 
     if (action === 'list') {
-      return jsonResponse_({ ok: true, users: readUsers_(getSheet_()) });
+      return jsonResponse_({ ok: true, users: readUsers_(getSheet_(), false) });
     }
     if (action === 'pachangas_list') {
       return jsonResponse_({ ok: true, pachangas: readPachangas_(getPachangasSheet_()) });
     }
 
-    // Todas las acciones de escritura requieren el token de administrador
+    // --- Registro público (no requiere ADMIN_TOKEN) ---
+    if (action === 'register') {
+      const sheet = getSheet_();
+      const name = sanitizeCell_(data.name || '', 30);
+      const password = String(data.password || '');
+      if (!name || password.length < 4) {
+        return jsonResponse_({ ok: false, error: 'Nombre obligatorio y contraseña de al menos 4 caracteres.' });
+      }
+      const existing = readUsers_(sheet, true);
+      var dup = existing.some(function (u) {
+        return u.name.toLowerCase() === name.toLowerCase();
+      });
+      if (dup) {
+        return jsonResponse_({ ok: false, error: 'Ese nombre de usuario ya está registrado.' });
+      }
+      const id = 'u-' + Date.now();
+      const role = 'usuario_externo';
+      sheet.appendRow([id, name, role, hashPassword_(password)]);
+      return jsonResponse_({ ok: true, user: { id: id, name: name, role: role } });
+    }
+
+    // --- Login público (no requiere ADMIN_TOKEN) ---
+    if (action === 'login') {
+      const sheet = getSheet_();
+      const name = String(data.name || '').trim();
+      const password = String(data.password || '');
+      if (!name || !password) {
+        return jsonResponse_({ ok: false, error: 'Introduce usuario y contraseña.' });
+      }
+      const users = readUsers_(sheet, true);
+      const match = users.filter(function (u) {
+        return u.name.toLowerCase() === name.toLowerCase();
+      })[0];
+      if (!match || !match.passwordHash || match.passwordHash !== hashPassword_(password)) {
+        return jsonResponse_({ ok: false, error: 'Usuario o contraseña incorrectos.' });
+      }
+      return jsonResponse_({ ok: true, user: { id: match.id, name: match.name, role: match.role } });
+    }
+
+    // Todas las demás acciones de escritura requieren ADMIN_TOKEN
     if (!verifyAdminToken_(data.token)) {
       return jsonResponse_({ ok: false, unauthorized: true, error: 'No autorizado' });
     }
@@ -245,44 +294,30 @@ function doPost(e) {
       return jsonResponse_({ ok: true, pachangas: list });
     }
 
-    // --- Acciones de Usuarios ---
+    // --- Acciones de Administración de Usuarios ---
     const sheet = getSheet_();
-
-    if (action === 'sync') {
-      const list = Array.isArray(data.users) ? data.users : [];
-      const admins = list.filter(function (u) { return normalizeRole_(u.role) === 'administrador'; });
-      if (admins.length < 1) {
-        return jsonResponse_({ ok: false, error: 'Debe existir al menos un administrador.' });
-      }
-      writeAllUsers_(sheet, list);
-      return jsonResponse_({ ok: true, users: readUsers_(sheet) });
-    }
 
     if (action === 'add') {
       const u = data.user || {};
       const id = sanitizeCell_(u.id || ('u-' + Date.now()), 64);
       const name = sanitizeCell_(u.name || '', 30);
       const role = normalizeRole_(u.role);
+      const pwHash = u.password ? hashPassword_(u.password) : '';
       if (!name) {
         return jsonResponse_({ ok: false, error: 'Nombre obligatorio' });
       }
-      sheet.appendRow([id, name, role]);
-      return jsonResponse_({ ok: true, users: readUsers_(sheet) });
+      sheet.appendRow([id, name, role, pwHash]);
+      return jsonResponse_({ ok: true, users: readUsers_(sheet, false) });
     }
 
     if (action === 'update') {
       const targetId = String(data.id || '');
-      const users = readUsers_(sheet);
-      var found = false;
+      const users = readUsers_(sheet, true);
       var targetIndex = -1;
       for (var i = 0; i < users.length; i++) {
-        if (users[i].id === targetId) {
-          found = true;
-          targetIndex = i;
-          break;
-        }
+        if (users[i].id === targetId) { targetIndex = i; break; }
       }
-      if (!found) {
+      if (targetIndex === -1) {
         return jsonResponse_({ ok: false, error: 'Usuario no encontrado' });
       }
       if (data.role !== undefined) {
@@ -300,12 +335,12 @@ function doPost(e) {
         if (nextName) users[targetIndex].name = nextName;
       }
       writeAllUsers_(sheet, users);
-      return jsonResponse_({ ok: true, users: users });
+      return jsonResponse_({ ok: true, users: readUsers_(sheet, false) });
     }
 
     if (action === 'delete') {
       const targetId = String(data.id || '');
-      const users = readUsers_(sheet);
+      const users = readUsers_(sheet, true);
       const target = users.filter(function (u) { return u.id === targetId; })[0];
       if (!target) {
         return jsonResponse_({ ok: false, error: 'Usuario no encontrado' });
@@ -318,7 +353,7 @@ function doPost(e) {
       }
       const next = users.filter(function (u) { return u.id !== targetId; });
       writeAllUsers_(sheet, next);
-      return jsonResponse_({ ok: true, users: next });
+      return jsonResponse_({ ok: true, users: readUsers_(sheet, false) });
     }
 
     return jsonResponse_({ ok: false, error: 'Acción no válida' });
@@ -332,5 +367,5 @@ function doPost(e) {
 function inicializarHojas() {
   const uSheet = getSheet_();
   const pSheet = getPachangasSheet_();
-  Logger.log('Hojas listas. Usuarios: ' + readUsers_(uSheet).length + ' | Pachangas: ' + readPachangas_(pSheet).length);
+  Logger.log('Hojas listas. Usuarios: ' + readUsers_(uSheet, false).length + ' | Pachangas: ' + readPachangas_(pSheet).length);
 }

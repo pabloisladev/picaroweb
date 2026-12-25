@@ -7,6 +7,7 @@
     const GESTOR_KEY = 'picaroweb_gestor_sections';
     const GESTOR_PERMS_KEY = 'picaroweb_gestor_perms';
     const USER_PERMS_KEY = 'picaroweb_user_perms';
+    const PAGE_PERMS_KEY = 'picaroweb_page_perms';
     const CUADRILLA_KEY = 'picaroweb_cuadrilla';
     const ADMIN_TOKEN_KEY = 'picaroweb_admin_token';
 
@@ -80,6 +81,48 @@
         usuario_externo: { label: 'Usuario Externo', color: '#5ac8fa' },
         invitado: { label: 'Invitado', color: '#8e8e93' }
     };
+
+    const ALL_ROLE_KEYS = Object.keys(ROLES);
+
+    const PAGES = [
+        { id: 'index', label: 'Inicio', href: 'index.html' },
+        { id: 'poker', label: 'Poker', href: 'poker.html' },
+        { id: 'calzondor', label: "Calzón D'Or", href: 'calzondor.html' },
+        { id: 'pachangas', label: 'Pachangas', href: 'pachangas.html' }
+    ];
+
+    function defaultPagePerms() {
+        const out = {};
+        PAGES.forEach(p => { out[p.id] = ALL_ROLE_KEYS.slice(); });
+        return out;
+    }
+
+    function getPagePerms() {
+        const stored = readJSON(PAGE_PERMS_KEY);
+        const base = defaultPagePerms();
+        if (!stored || typeof stored !== 'object') return base;
+        PAGES.forEach(p => {
+            if (Array.isArray(stored[p.id])) {
+                const valid = stored[p.id].filter(r => ROLES[r]);
+                if (!valid.includes('administrador')) valid.unshift('administrador');
+                base[p.id] = valid;
+            }
+        });
+        return base;
+    }
+
+    function setPagePerms(perms) {
+        writeJSON(PAGE_PERMS_KEY, perms);
+    }
+
+    function canViewPage(pageId) {
+        const role = getRole();
+        if (role === 'administrador') return true;
+        const perms = getPagePerms();
+        const allowed = perms[pageId];
+        if (!Array.isArray(allowed)) return true;
+        return allowed.includes(role);
+    }
 
     const SECTIONS = [
         {
@@ -328,6 +371,7 @@
     }
 
     function canAccessSection(id) {
+        if (!canViewPage(id)) return false;
         if (!SECTIONS.some(s => s.id === id)) return true;
         if (getSessionRole() === 'administrador') return true;
         const p = getEffectivePerms();
@@ -383,9 +427,27 @@
 
     // ---------- Aplicar permisos al DOM ----------
     function applyPermissionsToDOM() {
+        // Difuminar y bloquear enlaces a páginas sin permiso
+        PAGES.forEach(p => {
+            const allowed = canViewPage(p.id);
+            if (!allowed) {
+                document.querySelectorAll(`a[href="${p.href}"], [data-section="${p.id}"]`).forEach(el => {
+                    el.classList.add('nav-link-blurred');
+                    el.setAttribute('aria-disabled', 'true');
+                    el.setAttribute('tabindex', '-1');
+                    el.addEventListener('click', (ev) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                    }, { capture: true });
+                });
+            }
+        });
         document.querySelectorAll('[data-section]').forEach(el => {
             const id = el.getAttribute('data-section');
-            if (!canAccessSection(id)) el.style.display = 'none';
+            if (!canAccessSection(id)) {
+                el.classList.add('nav-link-blurred');
+                el.setAttribute('aria-disabled', 'true');
+            }
         });
         // Elementos con data-part="seccion:parte"
         document.querySelectorAll('[data-part]').forEach(el => {
@@ -518,7 +580,7 @@
                 <div class="profile-menu">
                     <button type="button" data-action="account">⚙️ Configuración de cuenta</button>
                     ${isAdmin ? '<button type="button" data-action="users">👥 Gestionar usuarios</button>' : ''}
-                    ${isAdmin ? '<button type="button" data-action="perms">🔐 Permisos de gestores</button>' : ''}
+                    ${isAdmin ? '<button type="button" data-action="perms">🔐 Permisos de usuario</button>' : ''}
                     <button type="button" data-action="cuadrilla" class="profile-cuadrilla-item">
                         📣 Modo Cuadrilla <span class="profile-cuadrilla-state">${getCuadrilla() ? 'ON' : 'OFF'}</span>
                     </button>
@@ -816,10 +878,32 @@
     }
 
     function renderPermsModal() {
-        const perms = mergeMissing(getGestorPerms());
-        openModal('Permisos de gestores', `
-            <p class="auth-hint" style="margin-bottom:12px;">Elige qué pantallas y partes pueden <strong>ver</strong> y <strong>gestionar</strong> los roles Gestor Cuadrilla y Gestor Externo.</p>
-            ${permsEditorHtml(perms)}
+        const pagePerms = getPagePerms();
+        const roleCols = ALL_ROLE_KEYS.map(r => `<span class="pp-role-head" title="${esc(ROLES[r].label)}">${esc(ROLES[r].label)}</span>`).join('');
+        const rows = PAGES.map(p => {
+            const allowed = pagePerms[p.id] || [];
+            const checks = ALL_ROLE_KEYS.map(r => {
+                const isAdmin = r === 'administrador';
+                const checked = isAdmin || allowed.includes(r);
+                return `<label class="pp-check"><input type="checkbox" class="pp-cb" data-page="${p.id}" data-role="${r}" ${checked ? 'checked' : ''} ${isAdmin ? 'disabled' : ''}><span>${esc(ROLES[r].label)}</span></label>`;
+            }).join('');
+            return `
+                <div class="pp-row" data-page-row="${p.id}">
+                    <div class="pp-page-info">
+                        <strong>${esc(p.label)}</strong>
+                        <div class="pp-quick">
+                            <button type="button" class="pp-quick-btn" data-quick="all" data-page="${p.id}">Todos</button>
+                            <button type="button" class="pp-quick-btn" data-quick="none" data-page="${p.id}">Ninguno</button>
+                        </div>
+                    </div>
+                    <div class="pp-roles-grid">${checks}</div>
+                </div>
+            `;
+        }).join('');
+
+        openModal('Permisos de usuario', `
+            <p class="auth-hint" style="margin-bottom:12px;">Elige qué roles pueden visualizar cada página de la web. Los roles sin permiso verán el nombre difuminado y no podrán entrar. (Administrador siempre tiene acceso).</p>
+            <div class="pp-table">${rows}</div>
             <div class="auth-form-actions">
                 <button type="button" class="btn-secondary" id="perms-cancel">Cancelar</button>
                 <button type="button" class="btn-primary" id="perms-save">Guardar</button>
@@ -827,11 +911,33 @@
         `, true);
 
         const modal = document.getElementById('auth-modal');
-        bindPermsEditor(modal, perms);
+
+        modal.querySelectorAll('.pp-quick-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pageId = btn.getAttribute('data-page');
+                const mode = btn.getAttribute('data-quick');
+                modal.querySelectorAll(`.pp-cb[data-page="${pageId}"]`).forEach(cb => {
+                    if (cb.getAttribute('data-role') === 'administrador') {
+                        cb.checked = true;
+                        return;
+                    }
+                    cb.checked = mode === 'all';
+                });
+            });
+        });
 
         document.getElementById('perms-cancel').addEventListener('click', closeModal);
         document.getElementById('perms-save').addEventListener('click', () => {
-            setGestorPerms(perms);
+            const next = {};
+            PAGES.forEach(p => {
+                const selected = ['administrador'];
+                modal.querySelectorAll(`.pp-cb[data-page="${p.id}"]`).forEach(cb => {
+                    const r = cb.getAttribute('data-role');
+                    if (r !== 'administrador' && cb.checked) selected.push(r);
+                });
+                next[p.id] = selected;
+            });
+            setPagePerms(next);
             closeModal();
             refreshUI();
         });
@@ -892,11 +998,15 @@
     window.PicaroAuth = {
         ROLES,
         SECTIONS,
+        PAGES,
         API_URL,
         apiRequest,
         getUsers,
         saveUsers,
         syncUsersFromAPI,
+        getPagePerms,
+        setPagePerms,
+        canViewPage,
         getSession,
         setSession,
         logout,

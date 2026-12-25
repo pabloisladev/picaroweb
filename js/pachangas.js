@@ -313,7 +313,7 @@
         return [];
     }
 
-    function openRegisterPanel() {
+    async function openRegisterPanel() {
         if (window.PicaroAuth && typeof PicaroAuth.canEdit === 'function' && !PicaroAuth.canEdit('pachangas')) return;
         reg.overlay = document.getElementById('pachanga-overlay');
         if (!reg.overlay) return;
@@ -323,6 +323,9 @@
         reg.events = [];
         reg.overlay.classList.add('open');
         document.body.classList.add('modal-open');
+        if (window.PicaroAuth && typeof PicaroAuth.syncUsersFromAPI === 'function') {
+            await PicaroAuth.syncUsersFromAPI();
+        }
         renderRegisterPanel();
     }
 
