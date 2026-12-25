@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Pachangas — Rivalidad TEAM 2000 vs TEAM 2002, rankings y desaparecidos.">
+    <meta name="theme-color" content="#000000">
+    <title>Pachangas — PICAROWEB</title>
+    <link rel="stylesheet" href="css/global.css?v=9">
+    <link rel="stylesheet" href="css/auth.css?v=4">
+    <link rel="stylesheet" href="css/pachangas.css?v=4">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+</head>
+
+<body>
+    <div class="page pachangas-page" data-part="pachangas:contenido">
+        <header class="pachangas-hero">
+            <span class="body-text-sm"
+                style="text-transform:uppercase; letter-spacing:3px; margin-bottom:12px;">Sección</span>
+            <h1 class="headline-xl">Pachangas</h1>
+            <p class="body-text">El archivo histórico de las pachangas. Quién gana, quién juega y quién lleva desaparecido desde hace años.</p>
+            <button type="button" class="btn pach-new-btn" id="btn-nueva-pachanga" data-edit="pachangas:contenido">＋ Registrar nueva pachanga</button>
+        </header>
+
+        <!-- 1. Rivalidad TEAM 2000 vs TEAM 2002 -->
+        <section class="pach-block" aria-labelledby="rivalry-title">
+            <div class="pach-block-head">
+                <span class="pach-block-tag">Rivalidad</span>
+                <h2 class="pach-block-title" id="rivalry-title">TEAM 2000 vs TEAM 2002</h2>
+                <p class="pach-block-desc">Victorias enfrentadas de cada equipo.</p>
+            </div>
+            <div class="rivalry" id="rivalry-content">
+                <p class="rank-empty">Cargando rivalidad...</p>
+            </div>
+        </section>
+
+        <!-- 2. Otras métricas -->
+        <section class="pach-block" aria-labelledby="rankings-title">
+            <div class="pach-block-head">
+                <span class="pach-block-tag">Métricas</span>
+                <h2 class="pach-block-title" id="rankings-title">Rankings de la pachanga</h2>
+                <p class="pach-block-desc">Participación y goles, de más a menos.</p>
+            </div>
+            <div class="rank-filter" id="rank-filter" role="group" aria-label="Filtrar rankings por equipo">
+                <button type="button" class="rank-filter-btn active" data-rank-team="all">Todos</button>
+                <button type="button" class="rank-filter-btn" data-rank-team="TEAM 2000">TEAM 2000</button>
+                <button type="button" class="rank-filter-btn" data-rank-team="TEAM 2002">TEAM 2002</button>
+            </div>
+            <div class="rankings-grid" id="rankings-content"></div>
+        </section>
+
+        <!-- 3. Máximos desaparecidos -->
+        <section class="pach-block pach-block-wide" aria-labelledby="desaparecidos-title">
+            <div class="pach-block-head">
+                <span class="pach-block-tag">Sección en broma</span>
+                <h2 class="pach-block-title" id="desaparecidos-title">Los máximos desaparecidos</h2>
+                <p class="pach-block-desc">Los que menos participan y las teorías más o menos oficiales sobre su paradero.</p>
+            </div>
+            <div class="desaparecidos-grid" id="desaparecidos-content"></div>
+        </section>
+
+        <p class="pach-note">Datos de ejemplo: la página está preparada para cargar las pachangas, jugadores y desaparecidos desde la base de datos.</p>
+
+        <footer class="footer">
+            <p class="footer-text">© 2026 Pablo Isla Enterprises®.</p>
+        </footer>
+    </div>
+
+    <div class="pachanga-overlay" id="pachanga-overlay"></div>
+
+    <script src="js/auth.js?v=4"></script>
+    <script src="js/nav.js?v=8"></script>
+    <script src="js/pachangas.js?v=3"></script>
+    <script>injectNav('pachangas');</script>
+</body>
+
+</html>

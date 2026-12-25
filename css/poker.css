@@ -1,0 +1,851 @@
+/* ============================================================
+   poker.css — Rebuilt Mobile-First Vertical Layout
+   Following Explicacion.md strictly
+   ============================================================ */
+
+:root {
+    --bg-felt: #0b4632;
+    --bg-felt-dark: #072e21;
+    --felt-glow: rgba(0, 230, 118, 0.1);
+
+    --panel-bg: rgba(14, 20, 18, 0.85);
+    --border-dim: rgba(255, 255, 255, 0.08);
+
+    --text-primary: #f5f5f7;
+    --text-muted: #9e9e9e;
+
+    --gold: #ffb300;
+    --red: #ef5350;
+    --blue: #42a5f5;
+    --green: #26a69a;
+    --white: #ffffff;
+
+    --btn-radius: 12px;
+    --radius-lg: 20px;
+}
+
+/* Base resets for poker page */
+.poker-page {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    /* important for mobile Safari/Chrome */
+    overflow: hidden;
+    background: radial-gradient(circle at center, var(--bg-felt) 0%, var(--bg-felt-dark) 100%);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    font-family: var(--font, sans-serif);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* =========================================================
+   START SCREEN
+========================================================= */
+#start-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    padding-top: calc(var(--nav-height, 52px) + 24px);
+    background: #000;
+    z-index: 10;
+}
+
+.menu-logo {
+    font-size: 2.8rem;
+    font-weight: 800;
+    color: var(--gold);
+    letter-spacing: -1px;
+    margin-bottom: 4px;
+}
+
+.menu-subtitle {
+    font-size: 1rem;
+    color: var(--text-muted);
+    margin-bottom: 40px;
+}
+
+.menu-stats {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 40px;
+    width: 100%;
+    max-width: 400px;
+}
+
+.stat-box {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-dim);
+    border-radius: var(--btn-radius);
+    padding: 16px;
+    text-align: center;
+}
+
+.stat-value {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--green);
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-top: 4px;
+}
+
+.menu-section {
+    width: 100%;
+    max-width: 400px;
+    margin-bottom: 24px;
+}
+
+.menu-section h3 {
+    font-size: 0.85rem;
+    text-align: center;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+}
+
+.btn-group-poker {
+    display: flex;
+    gap: 8px;
+}
+
+.difficulty-btn,
+.mode-btn {
+    flex: 1;
+    padding: 14px 0;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-dim);
+    border-radius: var(--btn-radius);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.difficulty-btn.selected,
+.mode-btn.selected {
+    background: rgba(0, 230, 118, 0.15);
+    border-color: #00e676;
+    color: #00e676;
+}
+
+.btn-massive {
+    width: 100%;
+    max-width: 400px;
+    padding: 18px;
+    background: linear-gradient(135deg, #00e676, #00c853);
+    color: #000;
+    font-size: 1.2rem;
+    font-weight: 700;
+    border: none;
+    border-radius: var(--btn-radius);
+    margin-top: 20px;
+    text-transform: uppercase;
+}
+
+.btn-massive:active {
+    transform: scale(0.98);
+}
+
+
+/* =========================================================
+   GAME SCREEN - 3 ZONES
+========================================================= */
+#game-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding-top: var(--nav-height, 52px);
+    /* Push down below nav */
+    position: relative;
+    height: 100%;
+}
+
+/* ---- 1. TOP ZONE (BOTS) ---- */
+.zone-top {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+    z-index: 2;
+}
+
+.bot-seat {
+    background: var(--panel-bg);
+    border: 1px solid var(--border-dim);
+    border-radius: var(--btn-radius);
+    padding: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 130px;
+    max-width: 160px;
+    flex: 1;
+    position: relative;
+    transition: all 0.3s ease;
+}
+
+.bot-seat.active-player {
+    border-color: #00e676;
+    box-shadow: 0 0 15px rgba(0, 230, 118, 0.4);
+}
+
+.bot-seat.folded {
+    opacity: 0.4;
+}
+
+.bot-avatar {
+    font-size: 1.5rem;
+}
+
+.bot-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.bot-name {
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bot-chips {
+    font-size: 0.75rem;
+    color: var(--gold);
+    font-weight: 600;
+}
+
+.bot-action {
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    min-height: 12px;
+}
+
+/* Mini cards next to bot (only visible on showdown) */
+.bot-cards {
+    display: flex;
+    gap: -8px;
+    /* overlapping */
+}
+
+.mini-card {
+    width: 22px;
+    height: 32px;
+    background: white;
+    border-radius: 4px;
+    border: 1px solid #ddd;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.6rem;
+    font-weight: bold;
+    color: black;
+}
+
+.mini-card.card-red {
+    color: var(--red);
+}
+
+.mini-card.card-back {
+    background: #1a237e;
+    color: transparent;
+    border-color: #000;
+}
+
+
+/* ---- 2. CENTER ZONE (TABLE & POT) ---- */
+.zone-center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 10px;
+    gap: 20px;
+}
+
+.pot-display {
+    text-align: center;
+}
+
+.pot-label {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.6);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+#pot-amount {
+    font-size: 2.2rem;
+    font-weight: 800;
+    color: var(--gold);
+    text-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.cards-row {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    min-height: 80px;
+    /* reserve space */
+}
+
+.playing-card {
+    width: 54px;
+    height: 78px;
+    background: white;
+    border-radius: 6px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+}
+
+.card-red {
+    color: var(--red);
+}
+
+.card-black {
+    color: #111;
+}
+
+.card-rank {
+    font-size: 1.2rem;
+    line-height: 1;
+}
+
+.card-suit {
+    font-size: 1.4rem;
+    line-height: 1;
+}
+
+.card-back {
+    background: #1a237e;
+    background-image: repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(255, 255, 255, 0.1) 5px, rgba(255, 255, 255, 0.1) 10px);
+}
+
+.game-info-badge {
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: 20px;
+    padding: 6px 16px;
+    font-size: 0.8rem;
+    display: flex;
+    gap: 12px;
+}
+
+#phase-display {
+    color: #00e676;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.last-action-text {
+    color: var(--text-muted);
+}
+
+
+/* ---- 3. BOTTOM ZONE (PLAYER & CONTROLS) ---- */
+.zone-bottom {
+    flex: 0 0 auto;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--border-dim);
+    padding: 16px 12px 24px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.5);
+    z-index: 10;
+}
+
+.player-top-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px;
+    /* Put the chips on the right regardless of badges */
+    width: 100%;
+}
+
+.player-info-pill {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+#player-name {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+/* Push chips to the far right side of the top row */
+.chips-flex {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(0, 0, 0, 0.4);
+    padding: 4px 12px;
+    border-radius: 12px;
+    margin-left: auto;
+}
+
+#player-chips {
+    color: var(--gold);
+    font-weight: 800;
+    font-size: 1.1rem;
+}
+
+.player-hole-cards {
+    margin-top: -40px;
+    /* Pull cards up slightly out of the panel */
+    margin-bottom: 10px;
+}
+
+.player-hole-cards .playing-card {
+    width: 64px;
+    height: 92px;
+    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.5);
+}
+
+.player-hole-cards .card-rank {
+    font-size: 1.4rem;
+}
+
+.player-hole-cards .card-suit {
+    font-size: 1.6rem;
+}
+
+/* -- Action Buttons Grid -- */
+.action-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+}
+
+.action-btn {
+    padding: 18px 0;
+    font-size: 1rem;
+    font-weight: 700;
+    border-radius: var(--btn-radius);
+    border: none;
+    color: white;
+    text-transform: uppercase;
+}
+
+.action-btn:active {
+    transform: scale(0.96);
+}
+
+.btn-fold {
+    background: rgba(239, 83, 80, 0.2);
+    color: var(--red);
+    border: 1px solid rgba(239, 83, 80, 0.5);
+    grid-column: 1;
+}
+
+.btn-check {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    grid-column: 2;
+}
+
+.btn-call {
+    background: rgba(66, 165, 245, 0.2);
+    color: var(--blue);
+    border: 1px solid rgba(66, 165, 245, 0.5);
+    grid-column: 2;
+}
+
+.btn-raise {
+    background: rgba(0, 230, 118, 0.2);
+    color: #00e676;
+    border: 1px solid rgba(0, 230, 118, 0.5);
+    grid-column: 3;
+}
+
+.btn-allin {
+    background: linear-gradient(135deg, #f57f17, #fbc02d);
+    color: #000;
+    grid-column: span 3;
+    margin-top: 4px;
+}
+
+/* -- Raise Panel -- */
+.raise-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.raise-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 8px;
+}
+
+.raise-label {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.raise-val {
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: #00e676;
+}
+
+.slider-container {
+    padding: 0 10px;
+}
+
+.thumb-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.1);
+    outline: none;
+}
+
+.thumb-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #00e676;
+    box-shadow: 0 0 10px rgba(0, 230, 118, 0.5);
+}
+
+.thumb-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #00e676;
+    box-shadow: 0 0 10px rgba(0, 230, 118, 0.5);
+}
+
+.quick-buttons-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+}
+
+.btn-quick {
+    padding: 12px 0;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-dim);
+    color: var(--text-primary);
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+.raise-actions {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 10px;
+    margin-top: 4px;
+}
+
+.btn-raise-cancel {
+    background: transparent;
+    border: 1px solid var(--border-dim);
+    color: var(--text-muted);
+    border-radius: var(--btn-radius);
+    padding: 16px 0;
+    font-weight: bold;
+}
+
+.btn-raise-confirm {
+    background: #00e676;
+    border: none;
+    color: #000;
+    border-radius: var(--btn-radius);
+    padding: 16px 0;
+    font-weight: bold;
+    font-size: 1.1rem;
+}
+
+/* Timer */
+#timer-bar {
+    height: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: -6px;
+    margin-bottom: 6px;
+}
+
+.timer-fill {
+    width: 100%;
+    height: 100%;
+    background: #00e676;
+}
+
+/* =========================================================
+   OVERLAY RESULTADOS
+========================================================= */
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(5px);
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.result-box {
+    background: var(--panel-bg);
+    border: 1px solid var(--border-dim);
+    border-radius: var(--radius-lg);
+    padding: 32px 24px;
+    text-align: center;
+    width: 100%;
+    max-width: 360px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.result-title {
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 8px;
+}
+
+.result-title.win {
+    color: #00e676;
+}
+
+.result-title.lose {
+    color: var(--red);
+}
+
+.result-hand-name {
+    font-size: 1.1rem;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+}
+
+.result-amount {
+    font-size: 2.2rem;
+    font-weight: 800;
+    margin-bottom: 32px;
+}
+
+.result-amount.win {
+    color: var(--gold);
+}
+
+.result-amount.lose {
+    color: var(--red);
+}
+
+.overlay-buttons-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.overlay-btn {
+    padding: 16px;
+    border-radius: var(--btn-radius);
+    font-weight: bold;
+    font-size: 1rem;
+    border: none;
+}
+
+.overlay-btn.primary {
+    background: #00e676;
+    color: #000;
+}
+
+.overlay-btn.secondary {
+    background: transparent;
+    border: 1px solid var(--border-dim);
+    color: var(--text-primary);
+}
+
+/* MISC BADGES */
+.badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.6rem;
+    font-weight: bold;
+    margin-left: 4px;
+}
+
+.dealer-b {
+    background: var(--gold);
+    color: #000;
+}
+
+.sb-b {
+    background: rgba(66, 165, 245, 0.3);
+    color: var(--blue);
+}
+
+.bb-b {
+    background: rgba(239, 83, 80, 0.3);
+    color: var(--red);
+}
+
+/* ANIMATIONS */
+.card-deal-anim {
+    animation: dropIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+@keyframes dropIn {
+    0% {
+        opacity: 0;
+        transform: translateY(-40px) scale(0.8);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (min-width: 768px) {
+
+    /* Larger desktop screens adjustments */
+    #game-screen {
+        align-items: center;
+    }
+
+    .zone-top,
+    .zone-bottom {
+        max-width: 800px;
+        width: 100%;
+        border-radius: var(--radius-lg);
+    }
+
+    .zone-top {
+        margin-top: 20px;
+    }
+
+    .zone-bottom {
+        margin-bottom: 20px;
+        border: 1px solid var(--border-dim);
+    }
+}
+
+/* =========================================================
+   MOBILE RESPONSIVENESS (Small screens / Small height)
+========================================================= */
+@media (max-width: 480px), (max-height: 700px) {
+    .zone-top {
+        padding: 6px;
+        gap: 4px;
+        overflow-x: auto; /* allow horizontal scroll if too many bots */
+        justify-content: flex-start;
+        flex-wrap: nowrap;
+        scrollbar-width: none; /* firefox */
+    }
+    .zone-top::-webkit-scrollbar {
+        display: none; /* chrome/safari */
+    }
+    
+    .bot-seat {
+        min-width: 110px;
+        max-width: 130px;
+        padding: 4px;
+        flex: 0 0 auto;
+    }
+    
+    .bot-avatar {
+        font-size: 1.2rem;
+    }
+    
+    /* Center area scalable */
+    .zone-center {
+        padding: 4px;
+        gap: 10px;
+        min-height: 0;
+    }
+    
+    #pot-amount {
+        font-size: 1.6rem;
+    }
+    
+    .playing-card {
+        width: 42px;
+        height: 60px;
+    }
+    
+    .card-rank { font-size: 1rem; }
+    .card-suit { font-size: 1.2rem; }
+    
+    /* Bottom Zone adjustments */
+    .zone-bottom {
+        padding: 10px 8px 12px 8px;
+        gap: 10px;
+    }
+    
+    #player-chips {
+        font-size: 1rem;
+    }
+    
+    .player-hole-cards {
+        margin-top: -30px;
+        margin-bottom: 6px;
+    }
+    
+    .player-hole-cards .playing-card {
+        width: 52px;
+        height: 74px;
+    }
+    
+    .player-hole-cards .card-rank { font-size: 1.2rem; }
+    .player-hole-cards .card-suit { font-size: 1.4rem; }
+    
+    /* Buttons */
+    .action-btn {
+        padding: 12px 0;
+        font-size: 0.85rem;
+    }
+    
+    .raise-val {
+        font-size: 1.2rem;
+    }
+    
+    .btn-quick {
+        padding: 8px 0;
+        font-size: 0.75rem;
+    }
+    
+    .btn-raise-cancel, .btn-raise-confirm {
+        padding: 12px 0;
+        font-size: 0.9rem;
+    }
+}
