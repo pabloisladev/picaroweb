@@ -92,6 +92,22 @@
         writeJSON(PAGE_PERMS_KEY, perms);
     }
 
+    async function syncPagePermsFromAPI() {
+        if (!API_URL) return null;
+        try {
+            const res = await fetch(API_URL + '?action=perms_list');
+            const data = await res.json();
+            if (data && data.ok && data.perms && typeof data.perms === 'object') {
+                setPagePerms(data.perms);
+                applyPermissionsToDOM();
+                return data.perms;
+            }
+            return null;
+        } catch {
+            return null;
+        }
+    }
+
     function canViewPage(pageId) {
         const role = getRole();
         if (role === 'administrador') return true;
@@ -501,6 +517,9 @@
         // Renderizar botón de perfil y panel
         applyPermissionsToDOM();
         enforcePageAccess(activePage);
+        syncPagePermsFromAPI().then(() => {
+            enforcePageAccess(activePage);
+        });
     }
 
     function renderProfileButton(area) {
@@ -623,26 +642,69 @@
         openModal('Configuración de cuenta', `
             <form id="account-form" class="auth-form">
                 <label>Nombre visible
-                    <input type="text" id="account-name" value="${esc(session.name || '')}" maxlength="30" required>
+                    <input type="text" value="${esc(session.name || '')}" disabled>
                 </label>
                 <label>Rol
                     <input type="text" value="${esc(roleInfo.label)}" disabled>
                 </label>
-                <p class="auth-hint">El rol se cambia desde «Gestionar usuarios» (solo Administrador).</p>
+                <label>Nueva contraseña
+                    <input type="password" id="account-new-pass" placeholder="Mínimo 4 caracteres" minlength="4" required autocomplete="new-password">
+                </label>
+                <label>Confirmar nueva contraseña
+                    <input type="password" id="account-confirm-pass" placeholder="Repite la contraseña" minlength="4" required autocomplete="new-password">
+                </label>
+                <div id="account-msg" class="login-error" style="display:none;"></div>
+                <p class="auth-hint">El nombre visible y el rol no se pueden cambiar desde aquí.</p>
                 <div class="auth-form-actions">
                     <button type="button" class="btn-secondary" id="account-cancel">Cancelar</button>
-                    <button type="submit" class="btn-primary">Guardar</button>
+                    <button type="submit" class="btn-primary" id="account-save">Guardar contraseña</button>
                 </div>
             </form>
         `);
         document.getElementById('account-cancel').addEventListener('click', closeModal);
-        document.getElementById('account-form').addEventListener('submit', (e) => {
+        document.getElementById('account-form').addEventListener('submit', async (e) => {
             e.preventDefault();
-            const name = document.getElementById('account-name').value.trim() || roleInfo.label;
-            session.name = name;
-            setSession(session);
-            closeModal();
-            refreshUI();
+            const msg = document.getElementById('account-msg');
+            const saveBtn = document.getElementById('account-save');
+            const newPass = document.getElementById('account-new-pass').value;
+            const confirmPass = document.getElementById('account-confirm-pass').value;
+            msg.style.display = 'none';
+            msg.style.background = '';
+            msg.style.color = '';
+
+            if (newPass.length < 4) {
+                msg.textContent = 'La contraseña debe tener al menos 4 caracteres.';
+                msg.style.display = 'block';
+                return;
+            }
+            if (newPass !== confirmPass) {
+                msg.textContent = 'Las contraseñas no coinciden.';
+                msg.style.display = 'block';
+                return;
+            }
+
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Guardando...';
+            const res = await apiRequest({
+                action: 'change_password',
+                userId: session.userId || '',
+                name: session.name || '',
+                newPassword: newPass
+            });
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Guardar contraseña';
+
+            if (res && res.ok) {
+                msg.style.background = 'rgba(48, 209, 88, 0.15)';
+                msg.style.color = '#30d158';
+                msg.textContent = 'Contraseña actualizada correctamente.';
+                msg.style.display = 'block';
+                document.getElementById('account-new-pass').value = '';
+                document.getElementById('account-confirm-pass').value = '';
+            } else {
+                msg.textContent = (res && res.error) ? res.error : 'No se pudo actualizar la contraseña.';
+                msg.style.display = 'block';
+            }
         });
     }
 
@@ -942,7 +1004,10 @@
         });
 
         document.getElementById('perms-cancel').addEventListener('click', closeModal);
-        document.getElementById('perms-save').addEventListener('click', () => {
+        document.getElementById('perms-save').addEventListener('click', async () => {
+            const saveBtn = document.getElementById('perms-save');
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Guardando...';
             const next = {};
             PAGES.forEach(p => {
                 const selected = ['administrador'];
@@ -953,6 +1018,7 @@
                 next[p.id] = selected;
             });
             setPagePerms(next);
+            await apiRequest({ action: 'perms_save', perms: next });
             closeModal();
             refreshUI();
         });

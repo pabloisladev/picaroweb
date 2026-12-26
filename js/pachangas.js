@@ -399,6 +399,15 @@
                     </div>
                     <h4 class="rp-subtitle">Usuarios de la aplicación</h4>
                     <ul class="rp-users">${usersHtml}</ul>
+                    <h4 class="rp-subtitle">Añadir invitado (ocasional)</h4>
+                    <form id="rp-add-guest" class="rp-add-player">
+                        <input type="text" id="rp-guest-name" placeholder="Nombre del invitado" maxlength="30" required>
+                        <select id="rp-guest-team">
+                            <option value="A">${esc(TEAM_A)}</option>
+                            <option value="B">${esc(TEAM_B)}</option>
+                        </select>
+                        <button type="submit" class="rp-team-btn rp-team-a">Añadir invitado</button>
+                    </form>
                 </div>
                 <div class="rp-foot">
                     <button type="button" class="btn-secondary" id="rp-cancel">Cancelar</button>
@@ -434,6 +443,22 @@
                 else reg.teamB = reg.teamB.filter(p => p.name !== name);
                 renderStepTeams();
             });
+        });
+
+        panel.querySelector('#rp-add-guest').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = panel.querySelector('#rp-guest-name');
+            const teamSel = panel.querySelector('#rp-guest-team');
+            const name = input.value.trim();
+            if (!name) return;
+            const key = teamSel.value;
+            const list = key === 'A' ? reg.teamA : reg.teamB;
+            const other = key === 'A' ? reg.teamB : reg.teamA;
+            if (other.some(p => p.name.toLowerCase() === name.toLowerCase())) return;
+            if (!list.some(p => p.name.toLowerCase() === name.toLowerCase())) {
+                list.push({ id: 'inv-' + Date.now(), name });
+            }
+            renderStepTeams();
         });
 
         panel.querySelector('#rp-next').addEventListener('click', () => {
