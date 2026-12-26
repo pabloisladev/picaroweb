@@ -640,8 +640,75 @@
         };
     }
 
+    // ---------- Video de portada ----------
+    function initHeroVideo() {
+        const video = document.getElementById('pach-hero-video');
+        const muteBtn = document.getElementById('pach-hero-mute');
+        if (!video) return;
+
+        const syncMuteBtn = () => {
+            if (!muteBtn) return;
+            muteBtn.textContent = video.muted ? '🔇 Activar sonido' : '🔊 Silenciar';
+            const label = video.muted ? 'Activar sonido' : 'Silenciar vídeo';
+            muteBtn.setAttribute('aria-label', label);
+            muteBtn.setAttribute('title', label);
+        };
+
+        const startLoopMuted = () => {
+            video.muted = true;
+            video.loop = true;
+            video.play().catch(() => { });
+            syncMuteBtn();
+        };
+
+        // Al terminar el primer pase completo, se repite en bucle y sin sonido
+        video.addEventListener('ended', startLoopMuted);
+        video.addEventListener('volumechange', syncMuteBtn);
+
+        if (muteBtn) {
+            muteBtn.addEventListener('click', () => {
+                const willBeMuted = !video.muted;
+                video.muted = willBeMuted;
+                if (willBeMuted) {
+                    video.loop = true;
+                }
+                // Si el autoplay estaba bloqueado, este clic sirve para arrancar
+                if (video.paused) {
+                    video.play().catch(() => { });
+                }
+                syncMuteBtn();
+            });
+        }
+        syncMuteBtn();
+
+        // Intentar reproducir con sonido nada más llegar
+        video.muted = false;
+        video.loop = false;
+        video.currentTime = 0;
+        const playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+                // El navegador bloqueó el autoplay con sonido: el vídeo arranca en silencio y se activa el sonido en la primera interacción
+                startLoopMuted();
+                const resumeWithSound = () => {
+                    document.removeEventListener('pointerdown', resumeWithSound, true);
+                    document.removeEventListener('keydown', resumeWithSound, true);
+                    if (video.muted) {
+                        video.muted = false;
+                        video.loop = false;
+                        video.play().catch(() => { });
+                    }
+                    syncMuteBtn();
+                };
+                document.addEventListener('pointerdown', resumeWithSound, true);
+                document.addEventListener('keydown', resumeWithSound, true);
+            });
+        }
+    }
+
     // ---------- Inicio ----------
     function init() {
+        initHeroVideo();
         bindRankFilters();
         renderAll();
         const btn = document.getElementById('btn-nueva-pachanga');
